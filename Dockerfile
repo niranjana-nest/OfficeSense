@@ -22,5 +22,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY pyproject.toml .
 COPY src/ ./src/
 COPY scripts/ ./scripts/
+COPY configs/ ./configs/
 
 RUN pip install --no-cache-dir -e .
