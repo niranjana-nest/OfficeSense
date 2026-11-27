@@ -10,7 +10,6 @@ from officesense.inference.plugins.person_detector import PersonDetector
 from officesense.spatial.config_loader import load_camera_config
 from officesense.spatial.zone_mapper import map_detections_to_zones
 
-
 # --------------------------------------------------
 # CONFIGURATION
 # --------------------------------------------------
@@ -187,7 +186,7 @@ def draw_detections(frame, detections):
 # EXPERIMENT
 # --------------------------------------------------
 
-def run_experiment(stride, zones, image_width, image_height):
+def run_experiment(stride, zones, image_width, image_height): # noqa: PLR0912, PLR0915
     print("\n" + "=" * 55)
     print(f"RUNNING EXPERIMENT: FRAME STRIDE {stride}")
     print("=" * 55)

@@ -1,10 +1,9 @@
-from pathlib import Path
 
 import cv2
 
 from officesense.inference.plugins.person_detector import PersonDetector
-from officesense.spatial.zone_mapper import map_detections_to_zones
 from officesense.spatial.config_loader import load_camera_config
+from officesense.spatial.zone_mapper import map_detections_to_zones
 
 VIDEO_PATH = "data/videos/office_desks_video.mp4"
 

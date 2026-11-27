@@ -1,9 +1,10 @@
-
 from shapely.geometry import Point, Polygon
+
+MIN_POLYGON_POINTS = 3
 
 
 def point_in_polygon(point, polygon_coordinates):
-    if len(polygon_coordinates) < 3:
+    if len(polygon_coordinates) < MIN_POLYGON_POINTS:
         raise ValueError("A polygon must have at least 3 vertices.")
 
     polygon = Polygon(polygon_coordinates)

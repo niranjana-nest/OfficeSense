@@ -4,10 +4,12 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-
 # --------------------------------------------------
 # CONFIGURATION
 # --------------------------------------------------
+
+MIN_POLYGON_POINTS = 3
+ESC_KEY = 27
 
 IMAGE_PATH = Path("assets/test_images/office_desks_frame.jpg")
 CONFIG_PATH = Path("configs/zones/test-camera-01.json")
@@ -226,7 +228,7 @@ def create_seat():
         key = cv2.waitKey(20) & 0xFF
 
         if key in (13, 10):
-            if len(current_points) < 3:
+            if len(current_points) < MIN_POLYGON_POINTS:
                 print("A seat polygon requires at least 3 points.")
                 continue
 
@@ -252,7 +254,7 @@ def create_seat():
             draw_annotations()
             print("Current polygon reset.")
 
-        elif key == 27:
+        elif key == ESC_KEY:
             current_points.clear()
             print("Current seat cancelled.")
             return False
