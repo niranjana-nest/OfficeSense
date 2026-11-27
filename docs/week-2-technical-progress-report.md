@@ -2,7 +2,7 @@
 
 **Project:** OfficeSense – AI Video Analytics for Office Spaces  
 **Reporting Period:** Week 2
-**Date:** 20 November 2026
+**Date:** 27 November 2026
 **Repository:** [OfficeSense on GitHub](https://github.com/niranjana-nest/OfficeSense)  
 
 ---
