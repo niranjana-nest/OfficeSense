@@ -1,26 +1,54 @@
+
+import argparse
+from pathlib import Path
+
 import cv2
 
-video_path = "data/videos/office_desks_video.mp4"
-output_path = "assets/test_images/office_desks_frame.jpg"
 
-cap = cv2.VideoCapture(video_path)
+def extract_frame(video_path, output_path):
+    video_path = Path(video_path)
+    output_path = Path(output_path)
 
-if not cap.isOpened():
-    raise RuntimeError(f"Could not open video: {video_path}")
+    cap = cv2.VideoCapture(str(video_path))
 
-# Extract a frame from the middle of the video.
-total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-middle_frame = total_frames // 2
+    if not cap.isOpened():
+        raise RuntimeError(f"Could not open video: {video_path}")
 
-cap.set(cv2.CAP_PROP_POS_FRAMES, middle_frame)
+    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    middle_frame = total_frames // 2
 
-success, frame = cap.read()
+    cap.set(cv2.CAP_PROP_POS_FRAMES, middle_frame)
 
-if not success:
-    raise RuntimeError("Could not extract video frame.")
+    success, frame = cap.read()
+    cap.release()
 
-cv2.imwrite(output_path, frame)
-cap.release()
+    if not success:
+        raise RuntimeError(f"Could not extract frame from {video_path}")
 
-print(f"Frame extracted: {output_path}")
-print(f"Frame dimensions: {frame.shape[1]} x {frame.shape[0]}")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if not cv2.imwrite(str(output_path), frame):
+        raise RuntimeError(f"Could not save image: {output_path}")
+
+    height, width = frame.shape[:2]
+
+    print(f"\nVideo: {video_path.name}")
+    print(f"Extracted frame: {output_path}")
+    print(f"Resolution: {width} x {height}")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Extract a representative frame from a video."
+    )
+
+    parser.add_argument("--video", required=True)
+    parser.add_argument("--output", required=True)
+
+    args = parser.parse_args()
+
+    extract_frame(args.video, args.output)
+
+
+if __name__ == "__main__":
+    main()

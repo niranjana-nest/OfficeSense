@@ -12,10 +12,13 @@ import numpy as np
 MIN_POLYGON_POINTS = 3
 ESC_KEY = 27
 
-IMAGE_PATH = "assets/test_images/office_desks_frame.jpg"
-CONFIG_PATH = Path("configs/zones/test-camera-01.json")
+IMAGE_PATH = "assets/test_images/office_video2_frame.jpg"
+CONFIG_PATH = Path("configs/zones/test-camera-02.json")
 
 WINDOW_NAME = "OfficeSense Polygon Annotation"
+
+MAX_DISPLAY_WIDTH = 1100
+MAX_DISPLAY_HEIGHT = 700
 
 image = cv2.imread(IMAGE_PATH)
 
@@ -23,6 +26,22 @@ if image is None:
     raise FileNotFoundError(f"Could not load image: {IMAGE_PATH}")
 
 height, width = image.shape[:2]
+
+# Scale image for display while preserving original coordinates.
+scale = min(
+    MAX_DISPLAY_WIDTH / width,
+    MAX_DISPLAY_HEIGHT / height,
+    1.0,
+)
+
+display_width = int(width * scale)
+display_height = int(height * scale)
+
+display_image = cv2.resize(
+    image,
+    (display_width, display_height),
+    interpolation=cv2.INTER_AREA,
+)
 
 if CONFIG_PATH.exists():
     with CONFIG_PATH.open("r", encoding="utf-8") as file:
@@ -40,7 +59,7 @@ if CONFIG_PATH.exists():
 
 else:
     config = {
-        "camera_id": "test-camera-01",
+        "camera_id": "office-video-2",
         "image_width": width,
         "image_height": height,
         "polygons": [],
@@ -75,14 +94,16 @@ def get_polygon_color(polygon_type):
 
 
 def draw_annotations():
-    display = image.copy()
+    display = display_image.copy()
 
     # Draw all completed polygons.
     for polygon in polygons:
         points = np.array(
             polygon["coordinates"],
-            dtype=np.int32,
+            dtype=np.float32,
         )
+
+        points = (points * scale).astype(np.int32)
 
         color = get_polygon_color(polygon["type"])
 
@@ -106,9 +127,14 @@ def draw_annotations():
 
     # Draw the polygon currently being created.
     for point in current_points:
+        display_point = (
+            int(point[0] * scale),
+            int(point[1] * scale),
+        )
+
         cv2.circle(
             display,
-            point,
+            display_point,
             4,
             (0, 0, 255),
             -1,
@@ -117,8 +143,10 @@ def draw_annotations():
     if len(current_points) > 1:
         points = np.array(
             current_points,
-            dtype=np.int32,
+            dtype=np.float32,
         )
+
+        points = (points * scale).astype(np.int32)
 
         cv2.polylines(
             display,
@@ -142,6 +170,7 @@ def draw_annotations():
     y_position = 20
 
     for instruction in instructions:
+        # Dark outline for readability.
         cv2.putText(
             display,
             instruction,
@@ -149,6 +178,17 @@ def draw_annotations():
             cv2.FONT_HERSHEY_SIMPLEX,
             0.42,
             (0, 0, 0),
+            3,
+        )
+
+        # White text.
+        cv2.putText(
+            display,
+            instruction,
+            (10, y_position),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.42,
+            (255, 255, 255),
             1,
         )
 
@@ -163,7 +203,13 @@ def draw_annotations():
 
 def mouse_callback(event, x, y, flags, param):
     if event == cv2.EVENT_LBUTTONDOWN:
-        current_points.append((x, y))
+        original_x = int(round(x / scale))
+        original_y = int(round(y / scale))
+
+        original_x = max(0, min(original_x, width - 1))
+        original_y = max(0, min(original_y, height - 1))
+
+        current_points.append((original_x, original_y))
         draw_annotations()
 
     elif event == cv2.EVENT_RBUTTONDOWN and current_points:
@@ -179,6 +225,7 @@ def create_polygon():
     global current_name, current_type, current_points
 
     name = input("\nPolygon name: ").strip()
+
     if not name:
         print("Name cannot be empty.")
         return False
@@ -229,7 +276,7 @@ def create_polygon():
             polygons.append({
                 "id": polygon_id,
                 "name": current_name,
-                "type": current_type,
+                "type": polygon_type,
                 "coordinates": coordinates,
             })
 
@@ -278,8 +325,10 @@ def main():
 
         if choice == "r":
             polygons = []
+
         elif choice == "k":
             polygons = list(existing_polygons)
+
         else:
             print("Invalid choice. Exiting without changes.")
             return

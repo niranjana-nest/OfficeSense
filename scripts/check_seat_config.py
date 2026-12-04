@@ -6,7 +6,7 @@ from officesense.spatial.config_loader import load_camera_config
 
 
 def main():
-    camera_id = "test-camera-01"
+    camera_id = "test-camera-02"
 
     config = load_camera_config(camera_id)
 

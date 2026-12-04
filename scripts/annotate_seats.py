@@ -1,3 +1,4 @@
+
 import json
 from pathlib import Path
 
@@ -11,10 +12,17 @@ import numpy as np
 MIN_POLYGON_POINTS = 3
 ESC_KEY = 27
 
-IMAGE_PATH = Path("assets/test_images/office_desks_frame.jpg")
-CONFIG_PATH = Path("configs/zones/test-camera-01.json")
+IMAGE_PATH = Path("assets/test_images/office_video2_frame.jpg")
+CONFIG_PATH = Path("configs/zones/test-camera-02.json")
 
 WINDOW_NAME = "OfficeSense Seat Annotation"
+
+MAX_DISPLAY_WIDTH = 1100
+MAX_DISPLAY_HEIGHT = 700
+
+# --------------------------------------------------
+# LOAD IMAGE AND CONFIGURATION
+# --------------------------------------------------
 
 image = cv2.imread(str(IMAGE_PATH))
 
@@ -23,37 +31,52 @@ if image is None:
 
 height, width = image.shape[:2]
 
+scale = min(
+    MAX_DISPLAY_WIDTH / width,
+    MAX_DISPLAY_HEIGHT / height,
+    1.0,
+)
+
+display_width = int(width * scale)
+display_height = int(height * scale)
+
+display_image = cv2.resize(
+    image,
+    (display_width, display_height),
+    interpolation=cv2.INTER_AREA,
+)
+
 if not CONFIG_PATH.is_file():
-    raise FileNotFoundError(
-        f"Camera configuration not found: {CONFIG_PATH}"
-    )
+    config = {
+        "camera_id": "office-video-2",
+        "image_width": width,
+        "image_height": height,
+        "polygons": [],
+    }
+else:
+    with CONFIG_PATH.open("r", encoding="utf-8") as file:
+        config = json.load(file)
 
-with CONFIG_PATH.open("r", encoding="utf-8") as file:
-    config = json.load(file)
+    if (
+        config["image_width"] != width
+        or config["image_height"] != height
+    ):
+        raise ValueError(
+            "Annotation image dimensions do not match camera configuration."
+        )
 
-if (
-    config["image_width"] != width
-    or config["image_height"] != height
-):
-    raise ValueError(
-        "Annotation image dimensions do not match camera configuration."
-    )
-
-# Preserve all existing non-seat polygons.
+# Preserve existing non-seat polygons.
 existing_polygons = config.get("polygons", [])
 
 non_seat_polygons = [
-    polygon
-    for polygon in existing_polygons
+    polygon for polygon in existing_polygons
     if polygon.get("type") != "seat"
 ]
 
 existing_seats = [
-    polygon
-    for polygon in existing_polygons
+    polygon for polygon in existing_polygons
     if polygon.get("type") == "seat"
 ]
-
 
 # --------------------------------------------------
 # STATE
@@ -62,30 +85,32 @@ existing_seats = [
 seats = []
 current_points = []
 
-current_name = ""
-current_id = ""
+seat_number = 1
+save_requested = False
 
 
 # --------------------------------------------------
 # VISUALIZATION
 # --------------------------------------------------
 
-def draw_annotations():
-    display = image.copy()
+def get_display_points(coordinates):
+    points = np.array(coordinates, dtype=np.float32)
+    return (points * scale).astype(np.int32)
 
-    # Draw existing zones and other non-seat polygons.
+
+def draw_annotations():
+    display = display_image.copy()
+
+    # Draw existing zones and other polygons.
     for polygon in non_seat_polygons:
-        points = np.array(
-            polygon["coordinates"],
-            dtype=np.int32,
-        )
+        points = get_display_points(polygon["coordinates"])
 
         cv2.polylines(
             display,
             [points],
-            isClosed=True,
-            color=(0, 200, 0),
-            thickness=2,
+            True,
+            (0, 200, 0),
+            2,
         )
 
         cv2.putText(
@@ -98,19 +123,16 @@ def draw_annotations():
             1,
         )
 
-    # Draw existing seats and newly created seats.
+    # Draw completed seats.
     for seat in seats:
-        points = np.array(
-            seat["coordinates"],
-            dtype=np.int32,
-        )
+        points = get_display_points(seat["coordinates"])
 
         cv2.polylines(
             display,
             [points],
-            isClosed=True,
-            color=(255, 150, 0),
-            thickness=2,
+            True,
+            (255, 150, 0),
+            2,
         )
 
         cv2.putText(
@@ -123,38 +145,41 @@ def draw_annotations():
             1,
         )
 
-    # Draw the seat currently being created.
+    # Draw current seat points.
     for point in current_points:
+        display_point = (
+            int(point[0] * scale),
+            int(point[1] * scale),
+        )
+
         cv2.circle(
             display,
-            point,
+            display_point,
             4,
             (0, 0, 255),
             -1,
         )
 
     if len(current_points) > 1:
-        points = np.array(
-            current_points,
-            dtype=np.int32,
-        )
+        points = get_display_points(current_points)
 
         cv2.polylines(
             display,
             [points],
-            isClosed=False,
-            color=(0, 0, 255),
-            thickness=2,
+            False,
+            (0, 0, 255),
+            2,
         )
 
     instructions = [
-        f"Drawing: {current_name}",
+        f"Drawing: Seat {seat_number:02d}",
         "LEFT CLICK: Add point",
         "RIGHT CLICK: Undo last point",
-        "ENTER: Finish seat polygon",
-        "R: Reset current polygon",
-        "ESC: Cancel current polygon",
-        "Completed seats: " + str(len(seats)),
+        "ENTER: Finish seat and start next",
+        "R: Reset current seat",
+        "S: Save all seats",
+        "ESC: Exit without saving",
+        f"Completed seats: {len(seats)}",
     ]
 
     y_position = 20
@@ -181,7 +206,13 @@ def draw_annotations():
 
 def mouse_callback(event, x, y, flags, param):
     if event == cv2.EVENT_LBUTTONDOWN:
-        current_points.append((x, y))
+        original_x = int(round(x / scale))
+        original_y = int(round(y / scale))
+
+        original_x = max(0, min(original_x, width - 1))
+        original_y = max(0, min(original_y, height - 1))
+
+        current_points.append((original_x, original_y))
         draw_annotations()
 
     elif event == cv2.EVENT_RBUTTONDOWN and current_points:
@@ -190,81 +221,23 @@ def mouse_callback(event, x, y, flags, param):
 
 
 # --------------------------------------------------
-# SEAT CREATION
+# SAVE CONFIGURATION
 # --------------------------------------------------
 
-def create_seat():
-    global current_name, current_id, current_points
+def save_configuration():
+    config["polygons"] = non_seat_polygons + seats
 
-    name = input("\nSeat name (e.g. Seat 01): ").strip()
+    CONFIG_PATH.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
 
-    if not name:
-        print("Seat name cannot be empty.")
-        return False
+    with CONFIG_PATH.open("w", encoding="utf-8") as file:
+        json.dump(config, file, indent=4)
 
-    seat_id = name.lower().replace(" ", "_")
-
-    existing_ids = {
-        polygon["id"]
-        for polygon in non_seat_polygons + seats
-    }
-
-    if seat_id in existing_ids:
-        print(f"ID '{seat_id}' already exists.")
-        return False
-
-    current_name = name
-    current_id = seat_id
-    current_points = []
-
-    print(f"\nDrawing {current_name}")
-    print("Left click to add points.")
-    print("Right click to undo.")
-    print("Press ENTER to finish.")
-
-    draw_annotations()
-
-    while True:
-        key = cv2.waitKey(20) & 0xFF
-
-        if key in (13, 10):
-            if len(current_points) < MIN_POLYGON_POINTS:
-                print("A seat polygon requires at least 3 points.")
-                continue
-
-            coordinates = [
-                list(point)
-                for point in current_points
-            ]
-
-            seats.append({
-                "id": current_id,
-                "name": current_name,
-                "type": "seat",
-                "coordinates": coordinates,
-            })
-
-            print(f"Completed: {current_id}")
-
-            current_points = []
-            return True
-
-        elif key == ord("r"):
-            current_points.clear()
-            draw_annotations()
-            print("Current polygon reset.")
-
-        elif key == ESC_KEY:
-            current_points.clear()
-            print("Current seat cancelled.")
-            return False
-
-        if cv2.getWindowProperty(
-            WINDOW_NAME,
-            cv2.WND_PROP_VISIBLE,
-        ) < 1:
-            current_points.clear()
-            return False
+    print("\nConfiguration saved successfully!")
+    print(f"Total polygons: {len(config['polygons'])}")
+    print(f"Seats: {len(seats)}")
 
 
 # --------------------------------------------------
@@ -272,19 +245,17 @@ def create_seat():
 # --------------------------------------------------
 
 def main():
-    global seats
+    global seats, seat_number, current_points
 
     print("\nOfficeSense Seat Annotation")
     print("---------------------------")
-
     print(f"Camera: {config['camera_id']}")
     print(f"Image: {width} x {height}")
-    print(f"Existing zones/other polygons: {len(non_seat_polygons)}")
     print(f"Existing seats: {len(existing_seats)}")
 
     if existing_seats:
         choice = input(
-            "\nKeep existing seats or replace them? [K/R]: "
+            "Keep existing seats or replace them? [K/R]: "
         ).strip().lower()
 
         if choice == "k":
@@ -294,8 +265,10 @@ def main():
             seats = []
 
         else:
-            print("Invalid choice. Exiting without changes.")
+            print("Invalid choice. Exiting.")
             return
+
+    seat_number = len(seats) + 1
 
     cv2.namedWindow(
         WINDOW_NAME,
@@ -309,52 +282,54 @@ def main():
 
     draw_annotations()
 
-    save_requested = False
+    while True:
+        key = cv2.waitKey(20) & 0xFF
 
-    try:
-        while True:
-            print("\nOptions:")
-            print("1. Add a seat")
-            print("2. Save and exit")
-            print("3. Cancel")
+        # Finish current seat and automatically begin the next.
+        if key in (13, 10):
+            if len(current_points) < MIN_POLYGON_POINTS:
+                continue
 
-            choice = input("Choose an option: ").strip()
+            seat_id = f"seat_{seat_number:02d}"
 
-            if choice == "1":
-                create_seat()
-                draw_annotations()
+            seats.append({
+                "id": seat_id,
+                "name": f"Seat {seat_number:02d}",
+                "type": "seat",
+                "coordinates": [
+                    list(point) for point in current_points
+                ],
+            })
 
-            elif choice == "2":
-                save_requested = True
-                break
+            print(f"Added {seat_id}")
 
-            elif choice == "3":
-                print("Changes cancelled.")
-                break
+            current_points.clear()
+            seat_number += 1
 
-            else:
-                print("Invalid option.")
+            draw_annotations()
 
-    finally:
-        cv2.destroyAllWindows()
+        # Reset current seat.
+        elif key == ord("r"):
+            current_points.clear()
+            draw_annotations()
 
-    if save_requested:
-        config["polygons"] = non_seat_polygons + seats
+        # Save all seats.
+        elif key == ord("s"):
+            save_configuration()
+            break
 
-        CONFIG_PATH.parent.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
+        # Exit without saving.
+        elif key == ESC_KEY:
+            print("Changes cancelled.")
+            break
 
-        with CONFIG_PATH.open("w", encoding="utf-8") as file:
-            json.dump(config, file, indent=4)
+        if cv2.getWindowProperty(
+            WINDOW_NAME,
+            cv2.WND_PROP_VISIBLE,
+        ) < 1:
+            break
 
-        print("\nConfiguration saved successfully!")
-        print(f"Total polygons: {len(config['polygons'])}")
-        print(f"Seats: {len(seats)}")
-
-        for seat in seats:
-            print(f"- {seat['id']}")
+    cv2.destroyAllWindows()
 
 
 if __name__ == "__main__":

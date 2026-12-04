@@ -20,9 +20,11 @@ services:
       - .env
     environment:
       REDIS_HOST: redis
-      VIDEO_PATH: data/videos/office_desks_video.mp4
-      CAMERA_ID: test-camera-01
+      VIDEO_PATH: data/videos/office_video2.mp4
+      CAMERA_ID: test-camera-02
       FRAME_STRIDE: "25"
+      SESSION_ID: demo-session-video2
+      REDIS_STREAM: officesense:frames:demo-session-video2
     volumes:
       - ./data:/app/data
     depends_on:
@@ -42,10 +44,11 @@ services:
       MAX_PEOPLE: "5"
       MIN_DURATION_S: "8"
       PYTHONUNBUFFERED: "1"
+      SESSION_ID: demo-session-video2
+      REDIS_STREAM: officesense:frames:demo-session-video2
     volumes:
       - ./yolo26n.pt:/app/yolo26n.pt:ro
       - ./configs:/app/configs:ro
     depends_on:
       redis:
         condition: service_healthy
-    restart: unless-stopped

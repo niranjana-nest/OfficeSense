@@ -7,7 +7,7 @@ from shapely.geometry import Polygon
 from officesense.spatial.zone_mapper import point_in_polygon
 
 # Load the saved camera configuration
-config_path = Path("configs/zones/test-camera-01.json")
+config_path = Path("configs/zones/test-camera-02.json")
 
 with config_path.open("r", encoding="utf-8") as file:
     config = json.load(file)
